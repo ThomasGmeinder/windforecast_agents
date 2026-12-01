@@ -2619,3 +2619,4 @@
 {"ok": false, "time": "2026-12-01T13:31:12.231217+00:00", "trigger": "repository_dispatch", "source": "cron-job.org", "hour": 14, "failure_kind": "command_error", "exit_code": 1, "message": "Hourly forecast issuance exited with code 1."}
 {"ok": false, "time": "2026-12-01T14:31:08.271298+00:00", "trigger": "repository_dispatch", "source": "cron-job.org", "hour": 15, "failure_kind": "command_error", "exit_code": 1, "message": "Hourly forecast issuance exited with code 1."}
 {"ok": false, "time": "2026-12-01T15:32:08.341800+00:00", "trigger": "repository_dispatch", "source": "cron-job.org", "hour": 16, "failure_kind": "command_error", "exit_code": 1, "message": "Hourly forecast issuance exited with code 1."}
+{"ok": false, "time": "2026-12-01T16:32:09.035993+00:00", "trigger": "repository_dispatch", "source": "cron-job.org", "hour": 17, "failure_kind": "command_error", "exit_code": 1, "message": "Hourly forecast issuance exited with code 1."}
