@@ -10,7 +10,8 @@ Examples:
   .venv/bin/python hourly_run.py --dry-run
   .venv/bin/python hourly_run.py --at 2026-08-12T04:55+02:00
 """
-import argparse, datetime, gzip, json, os, shutil, sys, tempfile, time
+import argparse, datetime, gzip, json, os, shutil, socket, sys, tempfile, time
+import urllib.error
 from urllib.parse import urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -229,6 +230,27 @@ FETCH_TIMEOUT_S = 18
 RUN_FETCH_TIMEOUT_S = 8
 HOURLY_HORIZON_HOURS = 96
 
+# A freshly opened TLS connection to an upstream can stall for tens of seconds
+# (observed on api.open-meteo.com from GitHub-hosted runners: handshake timeouts that
+# healed on the very next request 0.1–0.7 s later, while sibling hosts stayed at
+# 1–3 s throughout the same run). Retry only that transient class — timeouts and
+# connection-level resets — with backoff sized to the observed stall tail, inside an
+# overall per-URL budget. A hard HTTP error or a value error is a real failure and is
+# re-raised immediately: retrying it only wastes the issuance budget.
+RUN_FETCH_RETRY_BACKOFF_S = (5, 15, 30)
+RUN_FETCH_RETRY_BUDGET_S = 120
+
+
+def _is_transient_fetch_error(exc):
+    """True when a fresh attempt may heal the failure: a timeout or a connection-level
+    reset, whether raised bare or wrapped by urllib in URLError (the production shape:
+    ``URLError: <urlopen error _ssl.c:1063: The handshake operation timed out>``)."""
+    if isinstance(exc, (TimeoutError, ConnectionError)):
+        return True
+    if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, (TimeoutError, ConnectionError)):
+        return True
+    return False
+
 
 class RunFetchCache:
     """Successful raw HTTP responses shared by reconciliation and all lake/date builds."""
@@ -240,14 +262,33 @@ class RunFetchCache:
         if key in self.responses:
             return self.responses[key]
         host = urlparse(url).netloc
+        limit = min(float(timeout), RUN_FETCH_TIMEOUT_S)
         started = time.monotonic()
-        try:
-            value = self.fetch(url, nbytes=nbytes, timeout=min(float(timeout), RUN_FETCH_TIMEOUT_S))
-        except Exception as exc:
-            # Never cache a failure: a later retry may succeed.
-            print(f"fetch {host}: failed after {time.monotonic()-started:.1f}s "
-                  f"(run limit {RUN_FETCH_TIMEOUT_S}s): {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
-            raise
+        attempts = 0
+        while True:
+            try:
+                value = self.fetch(url, nbytes=nbytes, timeout=limit)
+            except Exception as exc:
+                if not _is_transient_fetch_error(exc) or attempts >= len(RUN_FETCH_RETRY_BACKOFF_S):
+                    detail = (", retry budget exhausted"
+                              if attempts >= len(RUN_FETCH_RETRY_BACKOFF_S) else "")
+                    print(f"fetch {host}: failed after {time.monotonic()-started:.1f}s "
+                          f"(run limit {limit:.0f}s, attempt {attempts+1}{detail}): "
+                          f"{type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                    raise
+                backoff = RUN_FETCH_RETRY_BACKOFF_S[attempts]
+                if time.monotonic() - started + backoff > RUN_FETCH_RETRY_BUDGET_S:
+                    print(f"fetch {host}: failed after {time.monotonic()-started:.1f}s "
+                          f"(run limit {limit:.0f}s, attempt {attempts+1}, retry budget "
+                          f"{RUN_FETCH_RETRY_BUDGET_S}s exhausted): {type(exc).__name__}: {exc}",
+                          file=sys.stderr, flush=True)
+                    raise
+                print(f"fetch {host}: transient failure after {time.monotonic()-started:.1f}s "
+                      f"({type(exc).__name__}); retry {attempts+1} in {backoff}s", file=sys.stderr, flush=True)
+                time.sleep(backoff)
+                attempts += 1
+            else:
+                break
         self.responses[key] = value
         self.by_host[host] = self.by_host.get(host, 0) + 1
         print(f"fetch {host}: {time.monotonic()-started:.1f}s", file=sys.stderr, flush=True)
@@ -753,6 +794,58 @@ def main():
             assert (n1, l1) == (1, 1) and (n2, l2) == (0, 0), ((n1,l1),(n2,l2))
         finally:
             wd.LOG_DIR, fc.MODELS_DIR = old_log, old_models
+        # RunFetchCache retries only connection-level transients (a fresh attempt may
+        # heal them), never hard errors, and gives up instead of looping forever.
+        sleep_calls = []
+        real_sleep = time.sleep
+        time.sleep = lambda s: sleep_calls.append(s)
+        try:
+            # (a) a bare TimeoutError heals on the third attempt.
+            calls = {"n": 0}
+            def flaky_transient(url, nbytes=None, timeout=60):
+                calls["n"] += 1
+                if calls["n"] < 3:
+                    raise TimeoutError("handshake timed out")
+                return b"ok"
+            c = RunFetchCache(flaky_transient)
+            assert c.get("https://x/a") == b"ok" and calls["n"] == 3
+            assert sleep_calls == [5, 15]  # backoff schedule, no third sleep
+            # (b) the production shape: URLError wrapping a TimeoutError is transient.
+            calls = {"n": 0}
+            def flaky_wrapped(url, nbytes=None, timeout=60):
+                calls["n"] += 1
+                if calls["n"] < 2:
+                    raise urllib.error.URLError(socket.timeout("The handshake operation timed out"))
+                return b"ok2"
+            c = RunFetchCache(flaky_wrapped)
+            assert c.get("https://x/b") == b"ok2" and calls["n"] == 2
+            # (c) a hard error (bad JSON / HTTP 500) is re-raised immediately, no retry.
+            calls = {"n": 0}
+            def always_hard(url, nbytes=None, timeout=60):
+                calls["n"] += 1
+                raise ValueError("500")
+            c = RunFetchCache(always_hard)
+            try:
+                c.get("https://x/c")
+                raise AssertionError("hard error was not re-raised")
+            except ValueError:
+                pass
+            assert calls["n"] == 1  # exactly one attempt
+            # (d) a persistent transient exhausts the retry budget and raises (no hang).
+            calls = {"n": 0}
+            def always_transient(url, nbytes=None, timeout=60):
+                calls["n"] += 1
+                raise TimeoutError("still down")
+            c = RunFetchCache(always_transient)
+            try:
+                c.get("https://x/d")
+                raise AssertionError("persistent transient did not raise")
+            except TimeoutError:
+                pass
+            # 1 initial + len(backoff) retries = 4 attempts, bounded.
+            assert calls["n"] == 1 + len(RUN_FETCH_RETRY_BACKOFF_S)
+        finally:
+            time.sleep = real_sleep
         print("hourly_run self-test: PASS anchor 04:55→05:00, 05:00→05:00, 06:46→07:00")
         return
     if args.compact_hourly_history:
