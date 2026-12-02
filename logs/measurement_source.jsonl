@@ -936,3 +936,4 @@
 {"lake": "ammersee", "valid_time": "2026-12-02T11:00:00+01:00", "source": "blend of BSV Herrsching + DWD Wielenbach, both calibrated to on-lake (1/12 h blended; measured 2.64 kn MAE vs 2.79 best single source)"}
 {"lake": "ammersee", "valid_time": "2026-12-02T12:00:00+01:00", "source": "GKD Ammerseeboje (on-lake) + BSV Herrsching for dir/gust"}
 {"lake": "ammersee", "valid_time": "2026-12-02T13:00:00+01:00", "source": "blend of BSV Herrsching + DWD Wielenbach, both calibrated to on-lake (1/15 h blended; measured 2.64 kn MAE vs 2.79 best single source)"}
+{"lake": "ammersee", "valid_time": "2026-12-02T14:00:00+01:00", "source": "GKD Ammerseeboje (on-lake) + BSV Herrsching for dir/gust"}
