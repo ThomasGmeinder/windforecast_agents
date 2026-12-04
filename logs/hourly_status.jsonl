@@ -2680,3 +2680,4 @@
 {"ok": true, "time": "2026-12-04T03:31:29.941036+00:00", "trigger": "repository_dispatch", "source": "cron-job.org", "valid_start": "2026-12-04T05:00:00+01:00", "hour": 5, "message": "Hourly forecast issued successfully."}
 {"ok": true, "time": "2026-12-04T04:31:41.973641+00:00", "trigger": "repository_dispatch", "source": "cron-job.org", "valid_start": "2026-12-04T06:00:00+01:00", "hour": 6, "message": "Hourly forecast issued successfully."}
 {"ok": true, "time": "2026-12-04T05:31:25.384731+00:00", "trigger": "repository_dispatch", "source": "cron-job.org", "valid_start": "2026-12-04T07:00:00+01:00", "hour": 7, "message": "Hourly forecast issued successfully."}
+{"ok": true, "time": "2026-12-04T06:31:22.800131+00:00", "trigger": "repository_dispatch", "source": "cron-job.org", "valid_start": "2026-12-04T08:00:00+01:00", "hour": 8, "message": "Hourly forecast issued successfully."}
