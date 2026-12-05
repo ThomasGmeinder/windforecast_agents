@@ -723,6 +723,7 @@ def main():
     args = ap.parse_args()
     if args.selftest:
         shortlead.selftest()
+        wd.selftest()
         a = datetime.datetime.fromisoformat("2026-08-12T04:55+02:00")
         b = datetime.datetime.fromisoformat("2026-08-12T05:00+02:00")
         assert next_hour(a).isoformat() == "2026-08-12T05:00:00+02:00"

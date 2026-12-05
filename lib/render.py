@@ -920,7 +920,9 @@ def _data_sources(group):
             ("DWD 10-min obs", "the inland half — Wielenbach 05538 (lake-level, ~11 km inland); "
              "DWD's own closest wind station to Ammersee",
              "zipped 10-min FF/DD from "
-             "<code>opendata.dwd.de/climate_environment/CDC/…/10_minutes/wind/recent/</code>"),
+             "<code>opendata.dwd.de/climate_environment/CDC/…/10_minutes/wind/</code>: "
+              "<code>recent/</code> (complete days, ~1 day lag) merged with <code>now/</code> "
+              "(current day through ~1 h ago) so today's hours reconcile while recent/ lags"),
         ]
 
     def _tbl(rows):

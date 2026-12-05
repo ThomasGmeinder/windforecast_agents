@@ -268,43 +268,121 @@ def _mess_datum_local(stamp):
     return dt.replace(tzinfo=datetime.timezone.utc).astimezone(BERLIN)
 
 
-def dwd_obs_hourly(station, yyyymmdd):
-    """Hourly-aggregated actual wind for one DWD station and one date (YYYYMMDD),
-    from the `recent` 10-min archive (covers through yesterday 23:50). Returns
-    {hour:int -> {'mean_kn','gust_kn','dir'}}. Missing values (-999) dropped.
-    gust_kn is the max 10-min mean in the hour (a gust *proxy*, not FX_10)."""
-    base = "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/10_minutes/wind/recent/"
+def _dwd_archive_hours(station, subdir, want_iso):
+    """{hour:int -> [(ff_ms, dd_deg), ...]} for one Berlin date, from ONE DWD 10-min
+    archive directory ('recent' or 'now'). Rows are bucketed on the LOCAL hour after
+    the UTC->Europe/Berlin conversion, missing values (-999) dropped. An empty
+    listing or a station absent from the directory yields {} — each directory is a
+    convenience, and dwd_obs_hourly merges whatever each one actually holds."""
+    base = ("https://opendata.dwd.de/climate_environment/CDC/observations_germany/"
+            f"climate/10_minutes/wind/{subdir}/")
     html = _get(base).decode("latin-1", "replace")
     fn = re.findall(rf'10minutenwerte_wind_{station}[^"]*\.zip', html)
     if not fn:
-        raise FileNotFoundError(f"no recent 10-min wind file for station {station}")
+        return {}
     z = zipfile.ZipFile(io.BytesIO(_get(base + fn[0])))
     name = [n for n in z.namelist() if n.startswith("produkt")][0]
-    # DWD MESS_DATUM is UTC ("The time stamp is given in UTC" — CDC 10-minute wind
-    # description). Every consumer of this dict joins it to Europe/Berlin forecast hours,
-    # so bucket on the LOCAL hour and filter on the LOCAL date; keying on the raw stamp
-    # shifted every measured value by 2 h in summer / 1 h in winter. Same trap as the
-    # foehn dp join and the run_stamp comparison.
-    want = f"{yyyymmdd[:4]}-{yyyymmdd[4:6]}-{yyyymmdd[6:8]}"
     buckets = {}
     for line in z.read(name).decode("latin-1").splitlines()[1:]:
         p = [x.strip() for x in line.split(";")]
         if len(p) < 5:
             continue
         local = _mess_datum_local(p[1])
-        if local is None or local.strftime("%Y-%m-%d") != want:
+        if local is None or local.strftime("%Y-%m-%d") != want_iso:
             continue
         ff, dd = float(p[3]), float(p[4])
         if ff <= -999 or dd <= -999:
             continue
         buckets.setdefault(local.hour, []).append((ff, dd))
+    return buckets
+
+
+def dwd_obs_hourly(station, yyyymmdd):
+    """Hourly-aggregated actual wind for one DWD station and one date (YYYYMMDD),
+    from the DWD 10-min archives. Returns {hour:int -> {'mean_kn','gust_kn','dir'}}.
+    Missing values (-999) dropped. gust_kn is the max 10-min mean in the hour (a gust
+    *proxy*, not FX_10).
+
+    Two directories are merged per requested day:
+      recent/ — every retained day, complete hours, but lags real time by ~a day
+                (measured 2026-12-05: complete through Berlin 2026-12-04 23:50).
+      now/    — the CURRENT Berlin day only, complete through ~1 h ago.
+    Since 2026-12-01 recent/ has held only hour 00 of the current day, so same-day
+    reconciliation would see nothing without now/. Where both carry the same hour,
+    the one with more 10-min rows wins (the more complete one), which keeps the
+    historical behaviour exactly when recent/ is current and lets now/ fill a lag.
+    MESS_DATUM is UTC ("The time stamp is given in UTC" — CDC 10-minute wind
+    description). Every consumer joins this dict to Europe/Berlin forecast hours,
+    so bucket on the LOCAL hour and filter on the LOCAL date; keying on the raw
+    stamp shifted every measured value by 2 h in summer / 1 h in winter."""
+    want = f"{yyyymmdd[:4]}-{yyyymmdd[4:6]}-{yyyymmdd[6:8]}"
+    merged = {}
+    for subdir in ("recent", "now"):
+        for hh, vals in _dwd_archive_hours(station, subdir, want).items():
+            if len(vals) > len(merged.get(hh, [])):
+                merged[hh] = vals
     out = {}
-    for hh, vals in buckets.items():
+    for hh, vals in merged.items():
         ff = [v[0] for v in vals]
         out[hh] = {"mean_kn": round(sum(ff) / len(ff) * MS_TO_KN, 1),
                    "gust_kn": round(max(ff) * MS_TO_KN, 1),
                    "dir": _circ_mean_deg([v[1] for v in vals])}
     return out
+
+
+def _dwd_zip_bytes(rows):
+    """rows: iterable of (utc_stamp12, ff, dd) -> an in-memory DWD produkt zip."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        lines = ["STATIONS_ID;MESS_DATUM;QN;FF_10;DD_10;FX_10"]
+        for stamp, ff, dd in rows:
+            lines.append(f"01550;{stamp};3;{ff};{dd};9")
+        z.writestr("produkt_wind.txt", "\n".join(lines) + "\n")
+    return buf.getvalue()
+
+
+def selftest():
+    """The recent/ + now/ merge must hand back the full current day even when recent/
+    lags (holding only hour 00), and must keep complete past days intact."""
+    global _get
+    # recent/: full prior day (Dec 3) + only hour 00 of the current day (Dec 4) with
+    # 6 rows. now/: the current day (Dec 4) hours 00..22; hour 00 has only 3 rows and
+    # a DIFFERENT value, so the wrong winner would be visible in the mean.
+    def stamp_day(day, hours, per_hour=6, ff=1.0, dd=90):
+        out = []
+        for h in hours:
+            for m in (0, 10, 20, 30, 40, 50)[:per_hour]:
+                b = datetime.datetime(2026, 12, day, h, m, tzinfo=BERLIN)
+                out.append((b.astimezone(datetime.timezone.utc).strftime("%Y%m%d%H%M"), ff, dd))
+        return out
+    recent = stamp_day(3, range(24)) + stamp_day(4, [0], per_hour=6, ff=1.0)
+    now = stamp_day(4, [0], per_hour=3, ff=2.0) + stamp_day(4, range(1, 23))
+    zrecent, znow = _dwd_zip_bytes(recent), _dwd_zip_bytes(now)
+    listing = b'<a href="10minutenwerte_wind_01550_akt.zip">x</a>'
+    def fake_get(url, nbytes=None, timeout=60):
+        if "/recent/" in url:
+            return zrecent if url.endswith(".zip") else listing
+        if "/now/" in url:
+            return znow if url.endswith(".zip") else listing
+        raise AssertionError(f"unexpected URL in dwd selftest: {url}")
+    old = _get
+    _get = fake_get
+    try:
+        # Current day (Dec 4): recent/ alone would yield only hour 00. The merge must
+        # return hours 0..22, and hour 00 must come from recent/ (6 rows beat now/'s 3),
+        # i.e. mean 1.0 m/s -> 1.9 kn, NOT now/'s 2.0 m/s -> 3.9 kn.
+        cur = dwd_obs_hourly("01550", "20261204")
+        assert set(cur) == set(range(23)), f"current-day hours {sorted(cur)} != 0..22"
+        assert cur[0]["mean_kn"] == 1.9, f"hour 00 wrong winner: {cur[0]} (recent 6-row must beat now 3-row)"
+        assert cur[1]["mean_kn"] == 1.9 and cur[22]["mean_kn"] == 1.9
+        assert 23 not in cur, "hour 23 not yet complete — must not be reported"
+        # Prior day (Dec 3): now/ has none of it, recent/ has all 24 -> unchanged.
+        prev = dwd_obs_hourly("01550", "20261203")
+        assert set(prev) == set(range(24)), f"prior-day hours {sorted(prev)} != 0..23"
+        assert prev[12]["mean_kn"] == 1.9
+    finally:
+        _get = old
+    print("winddata self-test: PASS recent/+now/ merge (current day filled, past day intact, more-rows-wins)")
 
 
 # --------------------------------------------------------------- addicted-sports on-lake measured wind (preferred actuals)
@@ -640,6 +718,7 @@ def log_event(kind, payload, stamp=None):
 
 if __name__ == "__main__":
     print("self-test:")
+    selftest()
     d = openmeteo_point(47.65, 11.35, ["wind_speed_10m", "wind_gusts_10m"])
     print("  openmeteo_point:", d["hourly"]["time"][0],
           d["hourly"]["wind_speed_10m"][12], "kn @ idx12")
