@@ -1142,3 +1142,6 @@
 {"lake": "ammersee", "valid_time": "2026-12-05T01:00:00+01:00", "source": "blend of BSV Herrsching + DWD Wielenbach, both calibrated to on-lake (2/3 h blended; measured 2.64 kn MAE vs 2.79 best single source)"}
 {"lake": "kochelsee", "valid_time": "2026-12-05T01:00:00+01:00", "source": "DWD station 01550 (valley proxy)"}
 {"lake": "walchensee", "valid_time": "2026-12-05T01:00:00+01:00", "source": "DWD station 01550 (valley proxy)"}
+{"lake": "ammersee", "valid_time": "2026-12-05T02:00:00+01:00", "source": "GKD Ammerseeboje (on-lake) + BSV Herrsching for dir/gust"}
+{"lake": "kochelsee", "valid_time": "2026-12-05T02:00:00+01:00", "source": "DWD station 01550 (valley proxy)"}
+{"lake": "walchensee", "valid_time": "2026-12-05T02:00:00+01:00", "source": "DWD station 01550 (valley proxy)"}
