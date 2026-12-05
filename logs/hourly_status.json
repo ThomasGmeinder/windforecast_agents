@@ -1,1 +1,1 @@
-{"ok": true, "time": "2026-12-05T19:31:15.889319+00:00", "trigger": "repository_dispatch", "source": "cron-job.org", "valid_start": "2026-12-05T21:00:00+01:00", "hour": 21, "message": "Hourly forecast issued successfully."}
+{"ok": true, "time": "2026-12-05T20:31:10.761488+00:00", "trigger": "repository_dispatch", "source": "cron-job.org", "valid_start": "2026-12-05T22:00:00+01:00", "hour": 22, "message": "Hourly forecast issued successfully."}
