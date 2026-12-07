@@ -1283,3 +1283,6 @@
 {"lake": "ammersee", "valid_time": "2026-12-07T00:00:00+01:00", "source": "DWD station 05538 (lake-level, ~11 km inland) calibrated to on-lake (+42% vs raw, 11774 paired hrs) \u2014 BSV unavailable"}
 {"lake": "kochelsee", "valid_time": "2026-12-07T00:00:00+01:00", "source": "DWD station 01550 (valley proxy)"}
 {"lake": "walchensee", "valid_time": "2026-12-07T00:00:00+01:00", "source": "DWD station 01550 (valley proxy)"}
+{"lake": "ammersee", "valid_time": "2026-12-07T01:00:00+01:00", "source": "DWD station 05538 (lake-level, ~11 km inland) calibrated to on-lake (+42% vs raw, 11774 paired hrs) \u2014 BSV unavailable"}
+{"lake": "kochelsee", "valid_time": "2026-12-07T01:00:00+01:00", "source": "DWD station 01550 (valley proxy)"}
+{"lake": "walchensee", "valid_time": "2026-12-07T01:00:00+01:00", "source": "DWD station 01550 (valley proxy)"}
