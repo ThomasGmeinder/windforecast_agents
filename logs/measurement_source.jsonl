@@ -1523,3 +1523,6 @@
 {"lake": "ammersee", "valid_time": "2026-12-10T08:00:00+01:00", "source": "GKD Ammerseeboje (on-lake) + DWD station 05538 for dir/gust"}
 {"lake": "kochelsee", "valid_time": "2026-12-10T08:00:00+01:00", "source": "DWD station 01550 (valley proxy)"}
 {"lake": "walchensee", "valid_time": "2026-12-10T08:00:00+01:00", "source": "DWD station 01550 (valley proxy)"}
+{"lake": "ammersee", "valid_time": "2026-12-10T09:00:00+01:00", "source": "GKD Ammerseeboje (on-lake) + BSV Herrsching for dir/gust"}
+{"lake": "kochelsee", "valid_time": "2026-12-10T09:00:00+01:00", "source": "DWD station 01550 (valley proxy)"}
+{"lake": "walchensee", "valid_time": "2026-12-10T09:00:00+01:00", "source": "DWD station 01550 (valley proxy)"}
